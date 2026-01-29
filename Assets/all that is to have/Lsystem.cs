@@ -5,6 +5,7 @@ using UnityEngine;
 
 public class Lsystem : MonoBehaviour
 {
+    List<GameObject> list_trees;
 
     public string chaine_instruction ; //permet que pendant que ca tourne on puisse changer l'instruction
     private string chaine_instruction_precedent; //note la chaine de l'instant précédent 
@@ -12,6 +13,12 @@ public class Lsystem : MonoBehaviour
     public GameObject myPrefab;
 
     public GameObject prefab_direction;
+
+    public List<GameObject> copie_position;
+
+    private bool once;
+
+    private bool is_done = false;
 
     public float PI=3.1415926535897f;
 
@@ -21,22 +28,10 @@ public class Lsystem : MonoBehaviour
     public float min_height_branches =80f;  
     public float accelerateur_croissance = 1f; // permet de changer la croissance en hauteur du paterne C
 
+    public bool last_bias_angle_was_180 = true; //pour l'instruction D 
+    public int D_bool = 0; //pour l'instruction D
 
-
-    // private float BaseScale = 1; //la scale en longueur du préfab de référence 
-
-    
-
-
-    //brouillon 
-
-    //hg=Instantiate(myPrefab, pos, rot);   
-    //Vector3 position =  objet.transform.position;
-     //       Vector3 scale =  objet.transform.localScale;
-       //     Vector3 rotation =  objet.transform.localRotation.eulerAngles;             
-
-    //V2 object oriented 
-
+    public GameObject parent;
 
     public  class Morceau 
     {
@@ -125,6 +120,11 @@ public class Lsystem : MonoBehaviour
         return Random.Range(0f, 360f);
 
     }
+
+    private float random_variation(float variable, int variability)//variability exprimée en %
+    {
+        return Random.Range(variable*(1-variability/100f),variable*(1+variability/100f));
+    }
     
     private void Lprogram(char instruction,int i) 
     {
@@ -145,9 +145,9 @@ public class Lsystem : MonoBehaviour
             }
         
             // on créer notre nouvelle tige là où elle doit être 
-            Morceau nouveau = new Morceau(Instantiate(myPrefab, pos, rotation),flag_extremite) ;
+            Morceau nouveau = new Morceau(Instantiate(myPrefab, pos, rotation, parent.transform),flag_extremite) ;
             
-            Debug.Log("0");
+            //Debug.Log("0");
             morceau_list.Add(nouveau);//on ajoute le nouveau morceau à la liste 
 
 
@@ -171,11 +171,11 @@ public class Lsystem : MonoBehaviour
             }
         
             // on créer notre nouvelle tige là où elle doit être 
-            Morceau nouveau = new Morceau(Instantiate(myPrefab, position, rotation),flag_extremite) ;
+            Morceau nouveau = new Morceau(Instantiate(myPrefab, position, rotation, parent.transform),flag_extremite) ;
             
             morceau_list.Add(nouveau);//on ajoute le nouveau morceau à la liste 
             
-            Debug.Log("A");
+            //Debug.Log("A");
 
         }
 
@@ -196,7 +196,7 @@ public class Lsystem : MonoBehaviour
             Transform t = morceau.go.transform;
             float size = t.localScale.y;
             
-            Morceau nouveau1 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation),flag_extremite) ;
+            Morceau nouveau1 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation, parent.transform),flag_extremite) ;
 
             //modifier le morceau
 
@@ -206,7 +206,7 @@ public class Lsystem : MonoBehaviour
             
             morceau_list.Add(nouveau1);
 
-            Morceau nouveau2 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation),flag_extremite) ;
+            Morceau nouveau2 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation, parent.transform),flag_extremite) ;
 
             Transform t_nouveau2 = nouveau2.go.transform; 
             t_nouveau2.localEulerAngles =new Vector3(t.localRotation.x,t.localRotation.y+random_angle() ,t.localRotation.z-45);
@@ -214,7 +214,7 @@ public class Lsystem : MonoBehaviour
 
             morceau_list.Add(nouveau2);
             
-            Debug.Log("B");
+            //Debug.Log("B");
         }
 
         else if (instruction=='C') //on va faire deux branches qui partent à droite et gauche , on utilise le calcul d'intersections de cercle pour trouver leur position et rotation
@@ -235,7 +235,6 @@ public class Lsystem : MonoBehaviour
                 morceau_list[i].flag_extremite=0;
             }
 
-            //Transform t = morceau.go.transform;
             float size = morceau.go.transform.localScale.y;
 
             //on calcule les positions et rotations des nouveaux cylindres, ils sont mis dans intersection point list 
@@ -243,7 +242,7 @@ public class Lsystem : MonoBehaviour
 
             // creér le premier nouveau morceau
 
-            Morceau nouveau1 = new Morceau(Instantiate(myPrefab, t.localPosition, t.localRotation),flag_extremite) ;
+            Morceau nouveau1 = new Morceau(Instantiate(myPrefab, t.localPosition, t.localRotation, parent.transform),flag_extremite) ;
 
             //on place le cylindre au bon endroit dans la bonne rotation, pour cela d'abord on trouve la bonne direction
 
@@ -253,12 +252,15 @@ public class Lsystem : MonoBehaviour
             Vector3 origine = new Vector3(0,0,0);
             Vector3 copie_intersection1=intersection_point_list[0];
             copie_intersection1.y=0;
-            PlaceCylinderBetweenPoints(prefab_direction,origine,copie_intersection1);
-            float y=morceau_list[i].go.transform.localPosition.y;
+            PlaceCylinderBetweenPoints(prefab_direction,origine,copie_intersection1);//on trouve la position de laquelle doivent partirent nos points en placant prefab_direction au bon endroit
+            float y = morceau_list[i].go.transform.localPosition.y;
             float c_x = croissance_x(y);
             float c_y = croissance_y(y);
 
             Vector3 end1 = intersection_point_list[0]+c_y*up+c_x*prefab_direction.transform.up; // intersection_point_list est le résultat de notre intersection de cercles, les croissance ont pour but que l'arbre prenne la forme d'une courbe
+            end1.x=random_variation(end1.x,5);
+            end1.y=random_variation(end1.y,5);
+            end1.z=random_variation(end1.z,5);
 
             PlaceCylinderBetweenPoints(nouveau1.go,start,end1);//puis on le place et rotate 
 
@@ -266,7 +268,7 @@ public class Lsystem : MonoBehaviour
 
             //le second 
 
-            Morceau nouveau2 = new Morceau(Instantiate(myPrefab, t.localPosition, t.localRotation),flag_extremite) ;
+            Morceau nouveau2 = new Morceau(Instantiate(myPrefab, t.localPosition, t.localRotation, parent.transform),flag_extremite) ;
 
             //on place le cylindre au bon endroit dans la bonne rotation, pour cela d'abord on trouve la bonne direction
 
@@ -275,6 +277,9 @@ public class Lsystem : MonoBehaviour
             PlaceCylinderBetweenPoints(prefab_direction,origine,copie_intersection2);
 
             Vector3 end2 = intersection_point_list[1]+c_y*up+c_x*prefab_direction.transform.up; // intersection_point_list est le résultat de notre intersection de cercles, les croissance ont pour but que l'arbre prenne la forme d'une courbe
+            end2.x=random_variation(end2.x,5);
+            end2.y=random_variation(end2.y,5);
+            end2.z=random_variation(end2.z,5);
 
             PlaceCylinderBetweenPoints(nouveau2.go,start,end2);//puis on le place et rotate 
 
@@ -290,11 +295,16 @@ public class Lsystem : MonoBehaviour
 
             // morceau_list.Add(nouveau2);
            
-            Debug.Log("C");
+            //Debug.Log("C");
         }
 
         else if (instruction=='D') //trois branchent 
         {
+            //récupérer l'angle , 180 ou 0 pour faire tout tourner 
+            int bias_angle = 0;
+            if(last_bias_angle_was_180) bias_angle = 0;
+            else bias_angle = 180;
+            last_bias_angle_was_180 =! last_bias_angle_was_180;
 
             //récupérer le morceau 
 
@@ -309,34 +319,107 @@ public class Lsystem : MonoBehaviour
 
             Transform t = morceau.go.transform;
             float size = t.localScale.y;
+
+            //pour mettre le placement selon la courbe qui dirige "C"
+            Vector3 up = new Vector3(0,1,0);
+            Vector3 origine = new Vector3(0,0,0);
+            float y = t.localPosition.y;
+            float c_x = croissance_x(y);
+            float c_y = croissance_y(y);
             
-            Morceau nouveau1 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation),flag_extremite) ;
+            Morceau nouveau1 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation, parent.transform),flag_extremite) ;
 
             //modifier le morceau
 
             Transform t_nouveau1  = nouveau1.go.transform; 
-            t_nouveau1.localEulerAngles =new Vector3(t.localRotation.x,t.localRotation.y-60,t.localRotation.z+45);//d'abord rotate
+            t_nouveau1.localEulerAngles =new Vector3(random_variation(t.localRotation.x,5),random_variation(t.localRotation.y-60,50)+bias_angle,random_variation(t.localRotation.z+45,5));//d'abord rotate
             t_nouveau1.localPosition+=t_nouveau1.up*size/2f;//puis position, pcq position dépend de rotate 
             
+            //pour mettre le placement selon la courbe qui dirige "C"
+            Vector3 direction=t_nouveau1.up*t_nouveau1.localScale.y/2f;//l'extrémité du morceau 
+            direction.y=0;
+            PlaceCylinderBetweenPoints(prefab_direction,origine,direction);
+            Vector3 end1 = t_nouveau1.localPosition+c_y*up+c_x*prefab_direction.transform.up;
+
+            if(D_bool==0)
+            {
+                end1.x-=(end1.x-t_nouveau1.localPosition.x)*5/10f;
+                end1.y-=(end1.y-t_nouveau1.localPosition.y)*9/10f;
+                end1.z-=(end1.z-t_nouveau1.localPosition.z)*5/10f;
+            }
+            else if(D_bool<4)
+            {
+                end1.x-=(end1.x-t_nouveau1.localPosition.x)*3/10f;
+                end1.y-=(end1.y-t_nouveau1.localPosition.y)*5/10f;
+                end1.z-=(end1.z-t_nouveau1.localPosition.z)*3/10f;
+            }
+
+
+            PlaceCylinderBetweenPoints(nouveau1.go,t_nouveau1.localPosition,end1);
+
             morceau_list.Add(nouveau1);
 
-            Morceau nouveau2 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation),flag_extremite) ;
+            //morceau 2
+
+            Morceau nouveau2 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation, parent.transform),flag_extremite) ;
 
             Transform t_nouveau2 = nouveau2.go.transform; 
-            t_nouveau2.localEulerAngles =new Vector3(t.localRotation.x,t.localRotation.y+240 ,t.localRotation.z-45);
+            t_nouveau2.localEulerAngles =new Vector3(random_variation(t.localRotation.x,5),random_variation(t.localRotation.y+240,50)+bias_angle, random_variation(t.localRotation.z-45,5));
             t_nouveau2.localPosition+=t_nouveau2.up*size/2f;
+
+            //pour mettre le placement selon la courbe qui dirige "C"
+            direction=t_nouveau2.up*t_nouveau2.localScale.y/2f;//l'extrémité du morceau 
+            direction.y=0;
+            PlaceCylinderBetweenPoints(prefab_direction,origine,direction);
+            Vector3 end2 = t_nouveau2.localPosition+c_y*up+c_x*prefab_direction.transform.up;
+            if(D_bool==0)
+            {
+                end2.x-=(end2.x-t_nouveau2.localPosition.x)*5/10f;
+                end2.y-=(end2.y-t_nouveau2.localPosition.y)*9/10f;
+                end2.z-=(end2.z-t_nouveau2.localPosition.z)*5/10f;
+            }
+            else if(D_bool<4)
+            {
+                end2.x-=(end2.x-t_nouveau2.localPosition.x)*3/10f;
+                end2.y-=(end2.y-t_nouveau2.localPosition.y)*5/10f;
+                end2.z-=(end2.z-t_nouveau2.localPosition.z)*3/10f;
+            }
+            PlaceCylinderBetweenPoints(nouveau2.go,t_nouveau2.localPosition,end2);
 
             morceau_list.Add(nouveau2);
 
-            Morceau nouveau3 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation),flag_extremite) ;
+            //morceau 3
+
+            Morceau nouveau3 = new Morceau(Instantiate(myPrefab, t.localPosition+t.up * size/2f, t.localRotation, parent.transform),flag_extremite) ;
 
             Transform t_nouveau3 = nouveau3.go.transform; 
-            t_nouveau3.localEulerAngles =new Vector3(t.localRotation.x,t.localRotation.y+1 ,t.localRotation.z-45);
+            t_nouveau3.localEulerAngles =new Vector3(random_variation(t.localRotation.x,5),random_variation(t.localRotation.y+1,50)+bias_angle, random_variation(t.localRotation.z-45,5));
             t_nouveau3.localPosition+=t_nouveau3.up*size/2f;
+
+            //pour mettre le placement selon la courbe qui dirige "C"
+            direction=t_nouveau3.up*t_nouveau3.localScale.y/2f;//l'extrémité du morceau 
+            direction.y=0;
+            PlaceCylinderBetweenPoints(prefab_direction,origine,direction);
+            Vector3 end3 = t_nouveau3.localPosition+c_y*up+c_x*prefab_direction.transform.up;
+            if(D_bool==0)
+            {
+                end3.x-=(end3.x-t_nouveau3.localPosition.x)*5/10f;
+                end3.y-=(end3.y-t_nouveau3.localPosition.y)*9/10f;
+                end3.z-=(end3.z-t_nouveau3.localPosition.z)*5/10f;
+                D_bool++;
+            }
+            else if(D_bool<4)
+            {
+                end3.x-=(end3.x-t_nouveau3.localPosition.x)*3/10f;
+                end3.y-=(end3.y-t_nouveau3.localPosition.y)*5/10f;
+                end3.z-=(end3.z-t_nouveau3.localPosition.z)*3/10f;
+                D_bool++;
+            }
+            PlaceCylinderBetweenPoints(nouveau3.go,t_nouveau3.localPosition,end3);
 
             morceau_list.Add(nouveau3);
             
-            Debug.Log("D");
+            //Debug.Log("D");
         }
                 
         else 
@@ -369,11 +452,11 @@ public class Lsystem : MonoBehaviour
 
     public void Plantifier(string chaine)
     {
-        
+        D_bool=0;
         for(int i=0;i<chaine.Length;i++)
         {
            Step(chaine[i]);
-        }
+        } 
     }
 
     private void Deplantifier()
@@ -396,8 +479,27 @@ public class Lsystem : MonoBehaviour
         }
         
         //pour que chaine_instruction_precedent marche bien 
-        chaine_instruction_precedent ="";      
+        chaine_instruction_precedent ="";
+
+        list_trees = new List<GameObject>();
+        once = true; 
+        is_done = false;
     }
+
+    // void make_tree_copie()
+    // {
+    //     if(is_done && once)
+    //     {
+    //         Debug.Log("copie done"+once);
+    //         // Transform to_copie = this.gameObject.transform.GetChild(0);
+    //         // GameObject my_copie = Instantiate(to_copie.gameObject,copie.transform.position,Quaternion.identity);
+    //         // list_trees.Add(my_copie);
+    //         GameObject my_copie_2 = Instantiate(parent,copie.transform.position,Quaternion.identity);
+    //         list_trees.Add(my_copie_2);
+    //         once = false;
+    //         return;
+    //     }
+    // }
 
     void Update()
     {
@@ -406,7 +508,14 @@ public class Lsystem : MonoBehaviour
         {
         Deplantifier();
         Plantifier(chaine_instruction);
+        //GameObject arbre = Instantiate(my_tree_sprite, position, rotation);
+        group_objects g_o = parent.AddComponent<group_objects>();
+        g_o.L_system_maker = this.gameObject;
+        g_o.copie_position = copie_position;
         }
-        chaine_instruction_precedent =chaine_instruction;
+        chaine_instruction_precedent = chaine_instruction;
+
+        //make_tree_copie();
+        
     }
 }
